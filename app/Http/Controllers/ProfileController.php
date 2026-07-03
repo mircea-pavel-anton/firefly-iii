@@ -33,6 +33,7 @@ use FireflyIII\Http\Requests\EmailFormRequest;
 use FireflyIII\Http\Requests\ProfileFormRequest;
 use FireflyIII\Models\Preference;
 use FireflyIII\Repositories\User\UserRepositoryInterface;
+use FireflyIII\Support\Authentication\OidcService;
 use FireflyIII\Support\Facades\Preferences;
 use FireflyIII\Support\Http\Controllers\CreateStuff;
 use FireflyIII\User;
@@ -78,7 +79,7 @@ final class ProfileController extends Controller
             return $next($request);
         });
         $authGuard          = config('firefly.authentication_guard');
-        $this->internalAuth = 'web' === $authGuard;
+        $this->internalAuth = 'web' === $authGuard && OidcService::localAuthEnabled();
         Log::debug(sprintf('ProfileController::__construct(). Authentication guard is "%s"', $authGuard));
 
         $this->middleware(IsDemoUser::class)->except(['index']);

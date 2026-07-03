@@ -25,6 +25,7 @@ namespace FireflyIII\Http\Controllers\Auth;
 
 use FireflyIII\Exceptions\FireflyException;
 use FireflyIII\Http\Controllers\Controller;
+use FireflyIII\Support\Authentication\OidcService;
 use FireflyIII\Support\Facades\AppConfiguration;
 use FireflyIII\User;
 use Illuminate\Contracts\View\Factory;
@@ -67,6 +68,9 @@ final class ResetPasswordController extends Controller
 
         if ('web' !== config('firefly.authentication_guard')) {
             throw new FireflyException('Using external identity provider. Cannot continue.');
+        }
+        if (!OidcService::localAuthEnabled()) {
+            throw new FireflyException('Local authentication is disabled. Passwords cannot be reset.');
         }
     }
 

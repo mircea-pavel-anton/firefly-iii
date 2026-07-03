@@ -114,6 +114,9 @@ return [
     // authentication settings
     'authentication_guard'                 => env_default_when_empty(env('AUTHENTICATION_GUARD'), 'web'),
     'custom_logout_url'                    => env_default_when_empty(env('CUSTOM_LOGOUT_URL'), ''),
+    // allow login with a local email + password. Only honored when OIDC is enabled,
+    // otherwise nobody would be able to log in at all. See config/oidc.php.
+    'local_auth_enabled'                   => filter_var(env('LOCAL_AUTH_ENABLED', true), FILTER_VALIDATE_BOOL),
 
     // static config (cannot be changed by user)
     'update_endpoint'                      => 'https://version.firefly-iii.org/index.json',

@@ -31,6 +31,7 @@ use FireflyIII\Exceptions\LockedOutException;
 use FireflyIII\Http\Controllers\Controller;
 use FireflyIII\Providers\RouteServiceProvider;
 use FireflyIII\Repositories\User\UserRepositoryInterface;
+use FireflyIII\Support\Authentication\OidcService;
 use FireflyIII\Support\Facades\AppConfiguration;
 use FireflyIII\Support\Facades\Steam;
 use FireflyIII\User;
@@ -86,6 +87,11 @@ final class LoginController extends Controller
      */
     public function login(Request $request): JsonResponse|RedirectResponse
     {
+        if (!OidcService::localAuthEnabled()) {
+            Log::channel('audit')->warning('Login attempt with local credentials while local authentication is disabled.');
+
+            abort(403, 'Local authentication is disabled on this Firefly III installation.');
+        }
         Log::channel('audit')->info(sprintf('User is trying to login using "%s"', $request->input($this->username())));
         Log::debug('User is trying to login.');
 
@@ -160,8 +166,8 @@ final class LoginController extends Controller
      */
     public function logout(Request $request): RedirectResponse|Response
     {
-        $authGuard  = (string) config('firefly.authentication_guard');
-        $logoutUrl  = (string) config('firefly.custom_logout_url');
+        $authGuard   = (string) config('firefly.authentication_guard');
+        $logoutUrl   = (string) config('firefly.custom_logout_url');
         if ('remote_user_guard' === $authGuard && '' !== $logoutUrl) {
             return redirect($logoutUrl);
         }
@@ -169,8 +175,11 @@ final class LoginController extends Controller
             session()->flash('error', trans('firefly.cant_logout_guard'));
         }
 
+        // grab the OIDC ID token (if any) before the session is destroyed.
+        $oidcIdToken = (string) $request->session()->get(OidcService::SESSION_ID_TOKEN, '');
+
         // also logout current 2FA tokens.
-        $cookieName = config('google2fa.cookie_name', 'firefly_iii_mfa_token');
+        $cookieName  = config('google2fa.cookie_name', 'firefly_iii_mfa_token');
         Cookie::forget($cookieName);
 
         $this->guard()->logout();
@@ -180,6 +189,14 @@ final class LoginController extends Controller
         $request->session()->regenerateToken();
 
         $this->loggedOut($request);
+
+        // this session was started at the identity provider, so end it there as well.
+        if ('' !== $oidcIdToken && OidcService::enabled() && true === config('oidc.logout')) {
+            $url = app(OidcService::class)->getEndSessionUrl($oidcIdToken);
+            if (null !== $url) {
+                return redirect()->away($url);
+            }
+        }
 
         return $request->wantsJson() ? new Response('', ResponseAlias::HTTP_NO_CONTENT) : redirect('/');
     }
@@ -199,11 +216,21 @@ final class LoginController extends Controller
         }
         Log::channel('audit')->info('Show login form (1.1).');
 
+        $oidcEnabled       = OidcService::enabled();
+        $localAuthEnabled  = OidcService::localAuthEnabled();
+
+        // when local logins are disabled the login form has nothing to offer, so send
+        // the user straight to the identity provider. Skipped when a previous attempt
+        // flashed errors, to avoid a redirect loop with a misbehaving provider.
+        if ($oidcEnabled && !$localAuthEnabled && !session()->has('errors')) {
+            return redirect(route('oidc.redirect'));
+        }
+
         $count             = DB::table('users')->count();
         $guard             = config('auth.defaults.guard');
         $title             = (string) trans('firefly.login_page_title');
 
-        if (0 === $count && 'web' === $guard) {
+        if (0 === $count && 'web' === $guard && $localAuthEnabled) {
             return redirect(route('register'));
         }
 
@@ -217,6 +244,12 @@ final class LoginController extends Controller
 
         // single user mode is ignored when the user is not using eloquent:
         if ('web' !== $guard) {
+            $allowRegistration = false;
+            $allowReset        = false;
+        }
+
+        // registration and password resets are pointless without local logins:
+        if (!$localAuthEnabled) {
             $allowRegistration = false;
             $allowReset        = false;
         }
@@ -238,6 +271,9 @@ final class LoginController extends Controller
             'allowReset'        => $allowReset,
             'title'             => $title,
             'usernameField'     => $usernameField,
+            'oidcEnabled'       => $oidcEnabled,
+            'localAuthEnabled'  => $localAuthEnabled,
+            'oidcButtonText'    => (string) config('oidc.button_text'),
         ]);
     }
 
