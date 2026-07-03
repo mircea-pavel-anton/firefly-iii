@@ -109,6 +109,10 @@ Route::group(
         Route::get('login', ['uses' => 'Auth\LoginController@showLoginForm', 'as' => 'login']);
         Route::post('login', ['uses' => 'Auth\LoginController@login', 'as' => 'login.post']);
 
+        // OIDC (single sign-on) routes...
+        Route::get('oidc/redirect', ['uses' => 'Auth\OidcController@redirect', 'as' => 'oidc.redirect']);
+        Route::get('oidc/callback', ['uses' => 'Auth\OidcController@callback', 'as' => 'oidc.callback']);
+
         // Registration Routes...
         Route::get('register', ['uses' => 'Auth\RegisterController@showRegistrationForm', 'as' => 'register']);
         Route::get('invitee/{code}', ['uses' => 'Auth\RegisterController@showInviteForm', 'as' => 'invite']);

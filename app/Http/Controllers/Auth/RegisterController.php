@@ -28,6 +28,7 @@ use FireflyIII\Exceptions\FireflyException;
 use FireflyIII\Http\Controllers\Controller;
 use FireflyIII\Notifications\Notifiables\OwnerNotifiable;
 use FireflyIII\Repositories\User\UserRepositoryInterface;
+use FireflyIII\Support\Authentication\OidcService;
 use FireflyIII\Support\Facades\AppConfiguration;
 use FireflyIII\Support\Http\Controllers\CreateStuff;
 use FireflyIII\User;
@@ -69,6 +70,9 @@ final class RegisterController extends Controller
 
         if ('web' !== config('firefly.authentication_guard')) {
             throw new FireflyException('Using external identity provider. Cannot continue.');
+        }
+        if (!OidcService::localAuthEnabled()) {
+            throw new FireflyException('Local authentication is disabled. Users are created through the identity provider.');
         }
     }
 

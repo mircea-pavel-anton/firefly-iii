@@ -45,6 +45,12 @@
         <div class="card-body login-card-body">
             <p class="login-box-msg">{{ __('firefly.sign_in_to_start') }}
             </p>
+            @if($oidcEnabled)
+            <div class="d-grid gap-2 mb-3">
+                <a class="btn btn-primary" href="{{ route('oidc.redirect') }}">{{ $oidcButtonText }}</a>
+            </div>
+            @endif
+            @if($localAuthEnabled)
             <form action="{{ route('login.post') }}" method="post">
                 <input type="hidden" name="_token" value="{{ csrf_token() }}"/>
                 @if(config('firefly.authentication_guard') === 'web')
@@ -74,6 +80,7 @@
                     </div> <!-- /.col -->
                 </div> <!--end::Row-->
             </form>
+            @endif
             @if($allowReset)
             <p class="mb-1 mt-3"> <a href="{{ route('password.reset.request') }}">{{ trans('firefly.forgot_my_password') }}</a> </p>
             @endif
@@ -85,6 +92,7 @@
 
 @endsection
 @section('scripts')
+@if($localAuthEnabled)
 <script nonce="{{ $JS_NONCE }}">
     const togglePassword = document.querySelector('#togglePassword');
     const password = document.querySelector('#password');
@@ -101,4 +109,5 @@
         password.setAttribute('type', type);
     });
 </script>
+@endif
 @endsection

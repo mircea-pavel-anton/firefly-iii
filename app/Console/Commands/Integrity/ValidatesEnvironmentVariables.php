@@ -51,6 +51,10 @@ class ValidatesEnvironmentVariables extends Command
         if (false === $result) {
             return Command::FAILURE;
         }
+        $result = $this->validateOidc();
+        if (false === $result) {
+            return Command::FAILURE;
+        }
 
         return Command::SUCCESS;
     }
@@ -87,6 +91,55 @@ class ValidatesEnvironmentVariables extends Command
             $this->friendlyError(sprintf('DEFAULT_LOCALE "%s" is not a valid local for Firefly III.', $locale));
             $this->friendlyError('Please check your .env file and make sure you use a valid setting.');
             $this->friendlyError(sprintf('Valid locales are: %s', implode(', ', $options)));
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private function validateOidc(): bool
+    {
+        $enabled       = true === config('oidc.enabled');
+        $localAuth     = true === config('firefly.local_auth_enabled');
+
+        if (!$enabled) {
+            if (!$localAuth) {
+                $this->friendlyWarning('LOCAL_AUTH_ENABLED=false is ignored because OIDC is not enabled (OIDC_ENABLED).');
+                $this->friendlyWarning('Local authentication stays enabled, otherwise nobody would be able to login.');
+            }
+
+            return true;
+        }
+
+        if ('web' !== config('auth.defaults.guard')) {
+            $this->friendlyError('OIDC_ENABLED=true requires AUTHENTICATION_GUARD=web.');
+            $this->friendlyError('OIDC cannot be combined with the remote_user_guard.');
+
+            return false;
+        }
+        $issuer        = (string) config('oidc.issuer');
+        if ('' === $issuer || false === filter_var($issuer, FILTER_VALIDATE_URL)) {
+            $this->friendlyError(sprintf('OIDC_ISSUER "%s" is not a valid URL.', $issuer));
+            $this->friendlyError('Set it to your identity provider\'s issuer URL, e.g. https://keycloak.example.com/realms/my-realm');
+
+            return false;
+        }
+        if ('' === (string) config('oidc.client_id')) {
+            $this->friendlyError('OIDC_ENABLED=true requires OIDC_CLIENT_ID to be set.');
+
+            return false;
+        }
+        $method        = (string) config('oidc.token_auth_method');
+        if (!in_array($method, ['client_secret_basic', 'client_secret_post'], true)) {
+            $this->friendlyError(sprintf('OIDC_TOKEN_AUTH_METHOD "%s" is invalid.', $method));
+            $this->friendlyError('Valid values are: client_secret_basic, client_secret_post');
+
+            return false;
+        }
+        $scopes        = explode(' ', (string) config('oidc.scopes'));
+        if (!in_array('openid', $scopes, true)) {
+            $this->friendlyError('OIDC_SCOPES must include the "openid" scope.');
 
             return false;
         }
